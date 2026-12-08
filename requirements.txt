@@ -1,5 +1,15 @@
-# Verified public plotting runtime: Python 3.10.21.
-# Evaluation uses the author's float64 NumPy norm; data readers use stdlib.
-# Matplotlib is needed only for plotting and XY visualization.
+# Install the CUDA builds of PyTorch and the PyG extensions first. See README.
+-e .
 numpy==1.26.4
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+torch-geometric==2.6.1
+torch-cluster==1.6.3
+torch-scatter==2.1.2
+transformers==4.44.2
+sentencepiece==0.2.0
+protobuf==5.29.5
+nltk==3.9.1
+easydict==1.13
+opencv-python==4.7.0.72
 matplotlib==3.7.1

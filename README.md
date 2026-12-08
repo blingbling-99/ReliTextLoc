@@ -1,78 +1,63 @@
-# ReliTextLoc
+# ReliTextLoc inference
 
 **ReliTextLoc: Reliable Text-guided 3D Localization under Attribute Ambiguity**
+Shanshan Liu, Wei Wang, and Tianshuo Zhang
 
-Shanshan Liu, Wei Wang, Tianshuo Zhang
+ReliTextLoc retrieves five candidate cells with Text2Loc++, selects one with
+the **OneToOne** semantic matcher, and applies the fine model to that cell
+to predict world XY. The selector itself has no learned parameters.
 
-Project repository: [blingbling-99/ReliTextLoc](https://github.com/blingbling-99/ReliTextLoc).
+## Pretrained weights
 
-This is the **partial public release before manuscript acceptance**. It provides independent CPU evaluation and visualization utilities. It does not run ReliTextLoc inference or reranking, and cannot fully reproduce the paper's results. The included examples are synthetic, already specified predictions; they are neither model outputs nor benchmark measurements.
+Download [the inference weights](https://github.com/blingbling-99/ReliTextLoc/releases/download/inference-v0.2.0/relitextloc-inference-weights.zip)
+from the [GitHub release](https://github.com/blingbling-99/ReliTextLoc/releases/tag/inference-v0.2.0)
+and extract them into `weights/`. The archive contains the pinned coarse and
+fine Text2Loc++ checkpoints and the T5-small model and tokenizer used by the
+inference code. It includes source attributions, license, and SHA-256 checksums.
 
-## Available now
+Upstream resources: [Text2Loc++ checkpoints](https://huggingface.co/datasets/sltttt/Text2Loc)
+and [T5-small](https://huggingface.co/google-t5/t5-small/tree/df1b051c49625cf57a3d0d8d3863ed4d13564fe4).
+The adapted Text2Loc++ and PyTorch Geometric code retains its original MIT
+notices alongside the backend source.
 
-- Scene-aware localization evaluation: R@5m, R@10m, and R@15m, with inclusive thresholds and the full ground-truth query denominator.
-- Explicit accounting for invalid, unusable, missing, and wrong-scene predictions; finite-only statistics are separate diagnostics.
-- Configuration templates and independent JSONL data-reading interfaces with documented input/output formats.
-- A small synthetic example covering distance boundaries and failure cases, with expected results.
-- Recall plotting, representative world-XY visualization, and the existing author figure style.
-- Pinned CPU dependencies, installation/run commands, validation records, citation information, and third-party source notices.
+## Setup
 
-## Not released yet
-
-The C2, C2-Pre1, and OneToOne core selection modules, complete ReliTextLoc reranking implementation, baseline/model integration, full inference and reproduction configurations, internal caches, complete experimental prediction files, and model weights are not included. Third-party datasets and checkpoints are obtained from their official providers and are not redistributed here.
-
-**Upon acceptance of the manuscript, we will release the complete ReliTextLoc modules that the authors have rights to distribute, together with full runtime configurations, reproduction commands, and checkpoint acquisition instructions in this same repository.** The [complete-release checklist](docs/AFTER_ACCEPTANCE_RELEASE_CHECKLIST.md) tracks that pending work.
-
-## Install and run the CPU example
-
-Use Python 3.10; the clean validation uses Python 3.10.21. Clone the repository, then run:
+Use Linux, Python 3.10, and a CUDA-capable GPU with a compatible NVIDIA driver.
+Install the PyTorch CUDA 12.8 wheels and the matching PyG extensions first:
 
 ```bash
-git clone https://github.com/blingbling-99/ReliTextLoc.git
-cd ReliTextLoc
 python3.10 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements-lock.txt
-python -m unittest discover -s tests -v
-python -m reli_text_loc_public.evaluate --config configs/synthetic.json
-python -m reli_text_loc_public.plot --metrics outputs/synthetic/metrics.json --output outputs/synthetic/recall.png
-python -m reli_text_loc_public.visualize --results outputs/synthetic/per_query.json --metrics outputs/synthetic/metrics.json --method synthetic_demo --output outputs/synthetic/xy.png
+source .venv/bin/activate
+python -m pip install torch==2.11.0+cu128 torchvision==0.26.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install torch-cluster==1.6.3 torch-scatter==2.1.2 -f https://data.pyg.org/whl/torch-2.11.0+cu128.html
+python -m pip install -r requirements.txt
+unzip relitextloc-inference-weights.zip -d weights
+relitextloc-infer --weights-dir weights --verify-weights
 ```
 
-`requirements.txt` lists the direct dependencies; `requirements-lock.txt` pins the complete tested public runtime. No GPU, model, dataset download, workstation path, or unpublished module is required. The plotting utilities use a noninteractive Matplotlib backend. The expected synthetic result is:
+## Run inference
 
-| Denominator | Finite errors | Missing predictions | R@5m | R@10m | R@15m |
-| --- | --- | --- | --- | --- | --- |
-| 12 | 7 | 1 | 3/12 = 0.25 | 5/12 = 0.4166667 | 6/12 = 0.50 |
+Supply Text2Loc++-compatible preprocessed map-cell pickle files from a trusted
+source in the order they should be searched. Repeat `--map-pickle` for
+additional scenes. A map must contain at least five uniquely identified cells.
+For data access and map preprocessing, use the [Text2Loc++ author repository](https://github.com/anslt/Text2LocPP).
 
-See [validation](docs/VALIDATION.md) and the [synthetic example](examples/synthetic/README.md) for the command record and limitations. Generated files go to ignored `outputs/`; running the example does not supply unpublished benchmark results.
+Provide queries in a JSON Lines file with one unique string ID and natural
+language description per row:
 
-## Evaluate your own already-selected predictions
+```json
+{"query_id":"q1","text":"The pose is north of a gray building."}
+```
 
 ```bash
-python -m reli_text_loc_public.evaluate --gt your_data/ground_truth.jsonl --predictions your_data/predictions.jsonl --methods your_method --output outputs/your_evaluation
+relitextloc-infer \
+  --weights-dir weights \
+  --map-pickle /path/to/cells/scene.pkl \
+  --queries queries.jsonl \
+  --output outputs/predictions.jsonl
 ```
 
-You can also copy [the evaluation template](configs/evaluation.template.json), configure its input paths/methods, and pass it with `--config`. Config paths are relative to the config file; explicit CLI paths are relative to your working directory. Run modules from the repository root.
-
-The denominator is every query in the supplied GT file for each requested method. Success requires a valid finite prediction in the correct scene with Euclidean world-XY error `<=` the threshold. Wrong-scene, invalid, unusable, and missing predictions remain in that denominator as failures with error `+inf`. Unknown prediction queries and duplicate identities are rejected. Ensure the GT file contains your complete intended evaluation split; the evaluator cannot detect intentionally omitted GT queries.
-
-See [data formats and interfaces](docs/DATA_FORMATS.md) for schemas, coordinates, and output interpretation. These interfaces consume predictions; they do not generate candidate rankings or load private pickles.
-
-## Official third-party sources
-
-Obtain data and baseline resources from [Text2Loc++](https://github.com/anslt/Text2LocPP), its [publisher data/checkpoint page](https://huggingface.co/datasets/sltttt/Text2Loc), [Text2Pos / KITTI360Pose](https://github.com/mako443/Text2Pos-CVPR2022), and [KITTI-360](https://www.cvlibs.net/datasets/kitti-360/). Follow the owners' access conditions and licenses. See [third-party notices](THIRD_PARTY_NOTICES.md) and [license status](LICENSE.md); the upstream MIT notice is preserved without relicensing third-party content.
-
-## Citation
-
-The manuscript is not assigned an invented publication venue, year, DOI, or acceptance status:
-
-```bibtex
-@unpublished{liu_relitextloc,
-  title = {ReliTextLoc: Reliable Text-guided 3D Localization under Attribute Ambiguity},
-  author = {Liu, Shanshan and Wang, Wei and Zhang, Tianshuo},
-  note = {Manuscript; partial pre-acceptance code release}
-}
-```
-
-Machine-readable authorship is in [CITATION.cff](CITATION.cff). The package's [provenance](docs/PROVENANCE.md) explains the adapted metric source and the fresh public history.
+The output records the selected cell and its retrieval rank together with
+`local_xy` and `world_xy`. This inference distribution requires user-supplied
+maps and queries. The weight verifier runs without CUDA and does not execute
+the model.
